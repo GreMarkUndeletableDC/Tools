@@ -1,0 +1,59 @@
+name: Deploy copilot_chat_viewer to GitHub Pages
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'copilot_chat_viewer/**'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+# 允许 GITHUB_TOKEN 部署到 Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时间只跑一个部署，新的推送取消排队中的旧任务（但不打断正在发布的任务）
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      # 保留 copilot_chat_viewer 这一级目录，
+      # 使访问地址成为 https://<user>.github.io/<repo>/copilot_chat_viewer/
+      - name: Prepare site
+        run: |
+          mkdir -p dist
+          cp -r copilot_chat_viewer dist/copilot_chat_viewer
+          chmod -R a+rX dist
+          # 站点为纯静态资源，禁用 Jekyll 处理
+          touch dist/.nojekyll
+          # 站点根（/<repo>/）重定向到子目录
+          printf '%s\n' '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=./copilot_chat_viewer/"><link rel="canonical" href="./copilot_chat_viewer/"><title>Copilot 对话查看器</title></head><body><script>location.replace("./copilot_chat_viewer/" + location.search + location.hash)</script><p><a href="./copilot_chat_viewer/">进入 Copilot 对话查看器</a></p></body></html>' > dist/index.html
+          find dist -maxdepth 2 | sort
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
